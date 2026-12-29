@@ -2213,6 +2213,62 @@ describe('StreamingEngine', () => {
       expect(mediaSourceEngine.clear).not.toHaveBeenCalled();
     });
 
+    describe('on devices that need video at the playhead', () => {
+      beforeEach(() => {
+        spyOn(shaka.device.DeviceFactory.getDevice(),
+            'videoToKeepOnQualitySwitch').and.returnValue(0.3);
+      });
+
+      it('keeps some video when it clears the buffer', async () => {
+        await streamingEngine.start();
+        playing = true;
+        await Util.fakeEventLoop(1);
+
+        mediaSourceEngine.clear.calls.reset();
+        mediaSourceEngine.remove.calls.reset();
+        mediaSourceEngine.flush.calls.reset();
+        const start = presentationTimeInSeconds + 0.3;
+        streamingEngine.switchVariant(
+            differentVariant, /* clearBuffer= */ true);
+        await Util.fakeEventLoop(1);
+
+        expect(mediaSourceEngine.remove).toHaveBeenCalledWith(
+            'video', start, jasmine.any(Number));
+        expect(mediaSourceEngine.clear).not.toHaveBeenCalledWith('video');
+        expect(mediaSourceEngine.flush).not.toHaveBeenCalledWith('video');
+        expect(mediaSourceEngine.clear).toHaveBeenCalledWith('audio');
+      });
+
+      it('uses the safe margin of the app', async () => {
+        await streamingEngine.start();
+        playing = true;
+        await Util.fakeEventLoop(1);
+
+        mediaSourceEngine.remove.calls.reset();
+        const start = presentationTimeInSeconds + 5;
+        streamingEngine.switchVariant(
+            differentVariant, /* clearBuffer= */ true, /* safeMargin= */ 5);
+        await Util.fakeEventLoop(1);
+
+        expect(mediaSourceEngine.remove).toHaveBeenCalledWith(
+            'video', start, jasmine.any(Number));
+      });
+
+      it('clears everything if the playhead is not buffered', async () => {
+        await streamingEngine.start();
+        playing = true;
+        await Util.fakeEventLoop(1);
+
+        mediaSourceEngine.clear.calls.reset();
+        mediaSourceEngine.isBuffered.and.returnValue(false);
+        streamingEngine.switchVariant(
+            differentVariant, /* clearBuffer= */ true);
+        await Util.fakeEventLoop(1);
+
+        expect(mediaSourceEngine.clear).toHaveBeenCalledWith('video');
+      });
+    });
+
     it('will not reset caption parser when text streams change', async () => {
       await streamingEngine.start();
       playing = true;
